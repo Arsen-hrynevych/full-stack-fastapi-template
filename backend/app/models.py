@@ -1,9 +1,11 @@
 import uuid
 from datetime import UTC, datetime
 
-from pydantic import EmailStr
-from sqlalchemy import DateTime
+from pydantic import EmailStr, computed_field
+from sqlalchemy import DateTime, String
 from sqlmodel import Field, Relationship, SQLModel
+
+from app.core.authorization import Permission, UserRole, permissions_for_role
 
 
 def get_datetime_utc() -> datetime:
@@ -14,7 +16,7 @@ def get_datetime_utc() -> datetime:
 class UserBase(SQLModel):
     email: EmailStr = Field(unique=True, index=True, max_length=255)
     is_active: bool = True
-    is_superuser: bool = False
+    role: UserRole = Field(default=UserRole.member, sa_type=String(32), max_length=32)
     full_name: str | None = Field(default=None, max_length=255)
 
 
@@ -33,7 +35,7 @@ class UserRegister(SQLModel):
 class UserUpdate(SQLModel):
     email: EmailStr | None = Field(default=None, max_length=255)
     is_active: bool | None = None
-    is_superuser: bool | None = None
+    role: UserRole | None = None
     full_name: str | None = Field(default=None, max_length=255)
     password: str | None = Field(default=None, min_length=8, max_length=128)
 
@@ -63,6 +65,11 @@ class User(UserBase, table=True):
 class UserPublic(UserBase):
     id: uuid.UUID
     created_at: datetime | None = None
+
+    @computed_field
+    @property
+    def permissions(self) -> list[Permission]:
+        return permissions_for_role(self.role)
 
 
 class UsersPublic(SQLModel):
@@ -131,3 +138,8 @@ class TokenPayload(SQLModel):
 class NewPassword(SQLModel):
     token: str
     new_password: str = Field(min_length=8, max_length=128)
+
+
+class MetricsPublic(SQLModel):
+    user_count: int
+    item_count: int
