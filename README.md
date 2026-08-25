@@ -83,6 +83,50 @@ This includes the local FastAPI and Vite workflow, Docker Compose services, `.en
 
 Check the file [release-notes.md](./release-notes.md).
 
+## Role-based access control
+
+Authorization is enforced on the backend with FastAPI dependencies. Each user has a `role` stored in the database (`admin`, `manager`, or `member`). Routes declare the permission they need. The UI reads `role` and `permissions` from `GET /api/v1/users/me` and hides links and buttons the role cannot use. Direct visits to a blocked page show `/forbidden`.
+
+Decisions, diagrams, template fixes, timebox cuts, observability, resilience, and later simplifications: **[TASK-CHANGE.md](./TASK-CHANGE.md)**.
+
+| Action | admin | manager | member |
+|---|---|---|---|
+| List users | yes | yes | no |
+| Get user by id | any | any | own only |
+| Create / update / delete users | yes | no | no |
+| View metrics | yes | yes | no |
+| Update own profile | yes | yes | yes |
+| Items: own CRUD | yes | yes | yes |
+| Items: other users' records | yes | no | no |
+
+### Run locally
+
+Copy [`.env.example`](.env.example) to `.env`. Follow [development.md](./development.md): start Postgres and Mailpit, run `uv sync` and `uv run bash scripts/prestart.sh` in `backend/`, then `uv run fastapi dev`. Start the frontend with `npm install` / `bun install` and `npm run dev` / `bun run dev`.
+
+`prestart.sh` applies Alembic migrations, including the `role` column that replaces `is_superuser`.
+
+### Seeded users
+
+`init_db` creates these accounts if they do not exist. Passwords match `FIRST_SUPERUSER_PASSWORD` in `.env`.
+
+| Email | Role |
+|---|---|
+| `FIRST_SUPERUSER` (default `admin@example.com`) | admin |
+| `manager@example.com` | manager |
+| `member@example.com` | member |
+
+### Tests
+
+From `backend/`:
+
+```console
+uv run bash scripts/test.sh
+```
+
+### Approach
+
+JWT authentication is unchanged: the token still carries only `sub` and `exp`. On each request the user is loaded from the database, so a role change takes effect immediately. `require_permission()` in `backend/app/api/deps.py` is the shared check. Denied attempts are logged at warning level. Invalid JWTs return 401; missing permissions return 403. See [TASK-CHANGE.md](./TASK-CHANGE.md).
+
 ## License
 
 The Full Stack FastAPI Template is licensed under the terms of the MIT license.
